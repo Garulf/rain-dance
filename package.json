@@ -6,7 +6,8 @@
     "build": "vite build web --outDir ../dist --emptyOutDir",
     "dev": "vite web",
     "test": "uv run tox && npm run test:ui",
-    "test:ui": "npm run build && playwright test"
+    "test:ui": "npm run build && playwright test",
+    "release:pr": "gh auth token | npx --yes release-please@17.13.1 release-pr --repo-url=Garulf/rain-dance --token=/dev/stdin"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",

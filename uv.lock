@@ -698,7 +698,7 @@ wheels = [
 
 [[package]]
 name = "rain-dance"
-version = "0.1.0"
+version = "0.1.0"  # x-release-please-version
 source = { virtual = "." }
 dependencies = [
     { name = "fastapi" },
