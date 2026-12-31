@@ -1,0 +1,14 @@
+services:
+  rain-dance:
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      PORT: ${PORT:-8080}
+      STREAM_BASE_URL: ${STREAM_BASE_URL:-}
+      CAST_HOSTS: ${CAST_HOSTS:-}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

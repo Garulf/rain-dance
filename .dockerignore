@@ -1,0 +1,9 @@
+*
+!web/
+!raindance/
+!assets/icon.svg
+!package.json
+!package-lock.json
+!pyproject.toml
+!uv.lock
+**/__pycache__/
