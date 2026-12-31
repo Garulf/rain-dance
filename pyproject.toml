@@ -1,0 +1,24 @@
+[project]
+name = "rain-dance"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.116,<1",
+  "uvicorn>=0.35,<1",
+  "numpy>=2,<3",
+  "scipy>=1.15,<2",
+  "lameenc>=1.8,<2",
+  "pychromecast>=14,<16",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.28", "ruff>=0.12", "tox>=4", "tox-uv>=1"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 96
+
+[tool.ruff.lint]
+ignore = ["EXE002"]

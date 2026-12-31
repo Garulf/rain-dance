@@ -1,0 +1,19 @@
+{
+  "name": "rain-dance-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build web --outDir ../dist --emptyOutDir",
+    "dev": "vite web",
+    "test": "uv run tox && npm run test:ui",
+    "test:ui": "npm run build && playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "lucide": "^1.98.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}
