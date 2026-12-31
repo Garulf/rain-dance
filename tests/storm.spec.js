@@ -31,6 +31,21 @@ test("play a real MP3 stream and update the mix", async ({ page }) => {
   await expect
     .poll(() => page.locator("audio").evaluate((a) => a.currentTime))
     .toBeGreaterThan(0);
+  const outside = page.getByRole("switch", { name: "Outside filter" });
+  await expect(outside).not.toBeChecked();
+  const src = await page.locator("audio").getAttribute("src");
+  for (const enabled of [true, false]) {
+    const updated = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        response.request().postDataJSON().outside === enabled &&
+        response.ok(),
+    );
+    await outside.click();
+    await updated;
+    await expect(outside).toBeChecked({ checked: enabled });
+    await expect(page.locator("audio")).toHaveAttribute("src", src);
+  }
   const update = page.waitForRequest(
     (r) => r.method() === "PUT" && r.postDataJSON().volume === 0,
   );
@@ -48,9 +63,13 @@ test("mobile controls and timer", async ({ page }) => {
     ).toBe(width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText("Outside filter", { exact: true }).click();
   await page.locator("#preset").click();
   await page.getByText("Gentle Drizzle").click();
   await expect(page.locator("#thunder")).toHaveValue("0");
+  await expect(page.locator("#outside")).toBeChecked();
+  await page.locator("#reset").click();
+  await expect(page.locator("#outside")).not.toBeChecked();
   await page.locator("#sleep").selectOption("7200");
   await expect(page.locator("#repeat")).toHaveAttribute("aria-pressed", "true");
   await page.locator("#plus").click();
@@ -67,8 +86,10 @@ test("speaker selection and recovery after a reload", async ({ page }) => {
   await page.route("**/api/play", async (r) => {
     const data = r.request().postDataJSON();
     expect(data.speaker).toBe("studio");
+    expect(data.storm.outside).toBe(true);
     await r.continue({ postData: JSON.stringify({ ...data, speaker: null }) });
   });
+  await page.locator("#outside").press("Space");
   await page.locator("#cast").click();
   await page.getByText("Studio").click();
   await page.locator("#play").click();
@@ -85,6 +106,7 @@ test("speaker selection and recovery after a reload", async ({ page }) => {
   await timerUpdate;
   await page.reload();
   await expect(page.locator("#sleep")).toHaveValue("3600");
+  await expect(page.locator("#outside")).toBeChecked();
   await expect(page.locator("#cast")).toHaveText("Studio");
   await page.locator("#play").click();
   await expect(page.locator("#play")).toHaveAttribute(
