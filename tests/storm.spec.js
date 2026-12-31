@@ -76,7 +76,15 @@ test("speaker selection and recovery after a reload", async ({ page }) => {
     "aria-label",
     "Pause storm",
   );
+  const timerUpdate = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      response.request().postDataJSON().sleep > 0,
+  );
+  await page.locator("#sleep").selectOption("3600");
+  await timerUpdate;
   await page.reload();
+  await expect(page.locator("#sleep")).toHaveValue("3600");
   await expect(page.locator("#cast")).toHaveText("Studio");
   await page.locator("#play").click();
   await expect(page.locator("#play")).toHaveAttribute(

@@ -314,6 +314,12 @@ function change() {
   render();
   clearTimeout(updateTimer);
   if (playing) {
+    if (speaker) {
+      localStorage.setItem(
+        "cast",
+        JSON.stringify({ key, speaker, sleep: storm.sleep }),
+      );
+    }
     if (!storm.thunder) recentStrikes = [];
     map.showLightning(recentStrikes);
     const id = key;
@@ -357,11 +363,6 @@ async function play() {
         pause();
         message(e.message);
       });
-    } else {
-      localStorage.setItem(
-        "cast",
-        JSON.stringify({ key, speaker, sleep: storm.sleep }),
-      );
     }
     playing = true;
     map.showLightning([]);
