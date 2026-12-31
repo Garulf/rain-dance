@@ -53,6 +53,7 @@ const defaults = () => ({
   position: 0,
   volume: 65,
   repeat: false,
+  outside: false,
   sleep: 0,
   speed: 30,
   rain: 75,
@@ -283,6 +284,7 @@ function render() {
     storm.volume ? "Mute" : "Unmute",
   );
   $("#repeat").setAttribute("aria-pressed", storm.repeat);
+  $("#outside").checked = storm.outside;
   $("#sleep").value = storm.sleep;
   $("#cast span").textContent = speaker?.name ?? "Cast to speaker";
   $("#cast").classList.toggle("selected", !!speaker);
@@ -400,6 +402,10 @@ $("#repeat").onclick = () => {
   storm.repeat = !storm.repeat;
   change();
 };
+$("#outside").onchange = (e) => {
+  storm.outside = e.target.checked;
+  change();
+};
 $("#sleep").onchange = (e) => {
   storm.sleep = +e.target.value;
   deadline = playing && storm.sleep ? time() + storm.sleep : 0;
@@ -456,7 +462,7 @@ dialog.onclick = (e) => {
 $("#help").onclick = () => {
   modal("How to use Rain Dance");
   content.innerHTML =
-    "<p><strong>Choose a path.</strong> Drag Start and End, or focus a point and use the arrow keys. The closer the storm passes to Home, the louder it gets.</p><p><strong>Shape the sound.</strong> Choose a preset or adjust the sliders. Press play and scrub the waveform to preview any part of the storm.</p><p><strong>Watch for lightning.</strong> Bolts preview the storm while paused. During playback they mark recent strikes. Thunder arrives later for strikes farther from Home.</p><p><strong>Listen overnight.</strong> Repeat loops the route. A sleep timer longer than the remaining trip turns repeat on and fades the sound out at the end.</p><p><strong>Cast to speaker.</strong> Choose a Google Home speaker on the server’s network. The server streams directly to the speaker.</p>";
+    "<p><strong>Choose a path.</strong> Drag Start and End, or focus a point and use the arrow keys. The closer the storm passes to Home, the louder it gets.</p><p><strong>Shape the sound.</strong> Choose a preset or adjust the sliders. Turn on Outside filter to hear the storm through a closed window. Press play and scrub the waveform to preview any part of the storm.</p><p><strong>Watch for lightning.</strong> Bolts preview the storm while paused. During playback they mark recent strikes. Thunder arrives later for strikes farther from Home.</p><p><strong>Listen overnight.</strong> Repeat loops the route. A sleep timer longer than the remaining trip turns repeat on and fades the sound out at the end.</p><p><strong>Cast to speaker.</strong> Choose a Google Home speaker on the server’s network. The server streams directly to the speaker.</p>";
 };
 function output(device) {
   const el = document.createElement("button");

@@ -49,6 +49,39 @@ def test_distance_and_mute():
     assert rms(0, 0) == 0
 
 
+def test_outside_filter_preserves_rumble_and_softens_rain():
+    from raindance.audio import RATE, T, WindowFilter
+
+    window = WindowFilter()
+    tones = np.sin(2 * np.pi * T[:, None] * [100, 5000])
+    assert np.array_equal(window(tones, False), tones)
+    for _ in range(4):
+        filtered = window(tones, True)
+    spectrum = np.abs(np.fft.rfft(filtered, axis=0)).sum(axis=1)
+    bins = np.fft.rfftfreq(len(tones), 1 / RATE)
+    assert spectrum[bins == 100].item() > len(tones) * 0.3
+    assert spectrum[bins == 5000].item() < len(tones) * 0.1
+    for _ in range(4):
+        window(tones, False)
+    assert not window(np.zeros_like(tones), True).any()
+
+
+def test_outside_filter_fades_and_returns_to_original_mix():
+    storm = Storm(**settings)
+    assert not storm.outside
+    reference, toggled = Weather(42), Weather(42)
+    differences = []
+    for enabled in [False] * 10 + [True] * 4 + [False] * 4:
+        dry = reference.block(storm, 0.5, 60)
+        mixed = toggled.block(storm.model_copy(update={"outside": enabled}), 0.5, 60)
+        differences.append(
+            np.std(np.frombuffer(mixed, "<i2").astype(float) - np.frombuffer(dry, "<i2"))
+        )
+    assert max(differences[:10]) == 0
+    assert 0 < differences[10] < differences[11] < differences[12]
+    assert differences[14] > differences[15] > differences[16] > differences[17] == 0
+
+
 def test_stream_and_controls():
     key = client.post("/api/play", json={"storm": settings}).json()["id"]
     path = f"/api/play/{key}"

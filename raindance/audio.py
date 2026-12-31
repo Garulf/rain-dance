@@ -28,6 +28,7 @@ class Storm(BaseModel):
     thunder: int = Field(ge=0, le=100)
     volume: int = Field(ge=0, le=100)
     repeat: bool
+    outside: bool = False
     position: float = Field(ge=0, le=1)
     sleep: float = Field(ge=0, le=43200)
 
@@ -103,11 +104,40 @@ class Band:
         return out
 
 
+class WindowFilter:
+    def __init__(self):
+        self.lowpass = butter(2, 1250, fs=RATE, output="sos")
+        self.memory = np.zeros((len(self.lowpass), 2, 2))
+        self.reflections = np.zeros((int(0.023 * RATE), 2))
+        self.blend = 0.0
+
+    def __call__(self, samples, enabled):
+        if not enabled and self.blend == 0:
+            return samples
+
+        muffled, self.memory = sosfilt(self.lowpass, samples, axis=0, zi=self.memory)
+        history = np.concatenate((self.reflections, muffled))
+        self.reflections[:] = history[-len(self.reflections) :]
+        room = 0.72 * muffled + 0.10 * samples
+        for channel, delay in enumerate((int(0.013 * RATE), int(0.023 * RATE))):
+            room[:, channel] += 0.09 * history[-FRAMES - delay : -delay, 1 - channel]
+
+        target = float(enabled)
+        end = self.blend + np.clip(target - self.blend, -STEP / 0.3, STEP / 0.3)
+        blend = np.linspace(self.blend, end, FRAMES)[:, None]
+        self.blend = end
+        if end == 0:
+            self.memory.fill(0)
+            self.reflections.fill(0)
+        return samples + blend * (room - samples)
+
+
 class Weather:
     def __init__(self, seed=None):
         self.random = np.random.default_rng(seed)
         self.shower = Band(380, 6500)
         self.patter = Band(900, 3800)
+        self.window = WindowFilter()
         self.gust = Band(75, 450)
         self.rumble = Band(32, 155)
         self.crack = Band(130, 1300)
@@ -175,6 +205,7 @@ class Weather:
         mix = (bed + impacts * 0.21 + self.drops(rain)) * levels[:, :1]
         mix += self.gust(rng.standard_normal((FRAMES, 2))) * 0.44 * levels[:, 1:2]
         mix += self.thunder(near, arrivals) * levels[:, 2:]
+        mix = self.window(mix, storm.outside)
         pan = 0.42 * x
         gain = np.array([1 - pan, 1 + pan]) * storm.volume / 100
         gain *= min(1, self.time + STEP, max(0, left - STEP) / 6)

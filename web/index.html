@@ -116,21 +116,30 @@
           <div id="presets" class="surface" hidden></div>
         </div>
         <div id="controls"></div>
-        <label class="timer"
-          ><i data-lucide="moon"></i>Sleep timer
-          <span
-            ><select id="sleep" aria-label="Sleep timer">
-              <option value="0">Off</option>
-              <option value="900">15 min</option>
-              <option value="1800">30 min</option>
-              <option value="2700">45 min</option>
-              <option value="3600">1 hour</option>
-              <option value="7200">2 hours</option>
-              <option value="14400">4 hours</option>
-              <option value="28800">8 hours</option></select
-            ><i data-lucide="chevron-down"></i
-          ></span>
-        </label>
+        <div class="listening">
+          <label
+            class="outside"
+            title="Hear the storm from indoors through a closed window"
+          >
+            <i data-lucide="house"></i>Outside filter
+            <input type="checkbox" role="switch" id="outside" />
+          </label>
+          <label class="timer"
+            ><i data-lucide="moon"></i>Sleep timer
+            <span
+              ><select id="sleep" aria-label="Sleep timer">
+                <option value="0">Off</option>
+                <option value="900">15 min</option>
+                <option value="1800">30 min</option>
+                <option value="2700">45 min</option>
+                <option value="3600">1 hour</option>
+                <option value="7200">2 hours</option>
+                <option value="14400">4 hours</option>
+                <option value="28800">8 hours</option></select
+              ><i data-lucide="chevron-down"></i
+            ></span>
+          </label>
+        </div>
       </aside>
       <section id="player" aria-label="Playback controls">
         <div class="transport">
