@@ -33,11 +33,11 @@ docker run --rm -p 127.0.0.1:8080:8080 rain-dance
 3. Turn on **Outside filter** to hear the storm through a closed window. It softens the rain and adds subtle room reflections while keeping the low thunder audible. You can switch it on or off during browser or speaker playback.
 4. Press **Play**. Repeat loops the route. Choosing a sleep timer longer than the remaining trip turns repeat on. The mix fades over the final six seconds.
 
-The terrain, towns and weather are simulated. No location permission, external map service or weather data is needed.
+Rain Dance crossfades two rain recordings and chooses from seven thunder rolls. The [field recordings](raindance/sounds/CREDITS.md) ship with the app. The terrain, towns and weather are simulated. No location permission, external map service or weather data is needed.
 
 ## Google Home
 
-Choose **Cast to speaker**, select a speaker or group, then press **Play**. The speaker fetches an MP3 stream directly from the server. You can lock your phone or close the tab while casting. Reopen the app in the same browser to regain control. Keep the server running and use a single server process because sessions live in memory.
+Choose **Cast to speaker**, select a speaker or group, then press **Play**. The speaker fetches audio directly from the server. Rain Dance waits for the speaker to confirm playback. If the speaker rejects the MP3 or stays buffered for 15 seconds, Rain Dance retries with FLAC. You can lock your phone or close the tab while casting. Reopen the app in the same browser to regain control. Keep the server running and use a single server process because sessions live in memory.
 
 If a speaker is missing, check that the server and speaker can reach each other and share multicast DNS. For networks that block discovery, set the speaker IPs in `CAST_HOSTS`. If the speaker appears but playback fails, check the firewall and set `STREAM_BASE_URL` to a LAN address the speaker can reach. Use a space between speaker addresses.
 
@@ -46,6 +46,8 @@ If a speaker is missing, check that the server and speaker can reach each other 
 | `PORT` | `8080` | `8090` |
 | `CAST_HOSTS` | Automatic discovery | `192.168.1.21 192.168.1.22` |
 | `STREAM_BASE_URL` | Server address facing the speaker | `http://192.168.1.10:8080` |
+
+If a proxy protects the app, allow speakers on your LAN to make `GET`, `HEAD` and `OPTIONS` requests to `/stream/{key}.mp3` and `/stream/{key}.flac` without a login. Disable buffering for those streams. Keep the controls and `/api/` behind authentication.
 
 Put overrides in a local `.env` file and recreate the Compose service. If using bridge networking, publish the port and set the stream URL to the host's address. A speaker cannot reach the server through `localhost`.
 

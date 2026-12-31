@@ -128,3 +128,36 @@ test("lightning preview, live strike and layer controls", async ({ page }) => {
   await expect(page.locator("#lightning")).toBeHidden();
   await page.locator("#play").click();
 });
+test("a standalone player can start the live FLAC fallback", async ({ page }) => {
+  const started = page.waitForResponse(
+    (r) => r.url().endsWith("/api/play") && r.request().method() === "POST",
+  );
+  await page.locator("#play").click();
+  const { id } = await (await started).json();
+  await page.evaluate(async (id) => {
+    const receiver = new Audio("/stream/" + id + ".flac");
+    receiver.id = "receiver";
+    receiver.muted = true;
+    document.body.append(receiver);
+    await receiver.play();
+  }, id);
+  await expect
+    .poll(() => page.locator("#receiver").evaluate((a) => a.currentTime))
+    .toBeGreaterThan(0.5);
+  await page.locator("#play").click();
+});
+test("Cast errors leave playback stopped and explain why", async ({ page }) => {
+  await page.route("**/api/speakers", (r) =>
+    r.fulfill({ json: [{ id: "studio", name: "Studio" }] }),
+  );
+  await page.route("**/api/play", (r) =>
+    r.fulfill({ status: 502, json: { detail: "Speaker is muted." } }),
+  );
+  await page.locator("#cast").click();
+  await page.getByText("Studio").click();
+  await expect(page.getByText("Press Play to start on Studio.")).toBeVisible();
+  await page.locator("#play").click();
+  await expect(page.getByText("Speaker is muted.")).toBeVisible();
+  await expect(page.locator("#play")).toBeEnabled();
+  await expect(page.locator("#play")).toHaveAttribute("aria-label", "Play storm");
+});

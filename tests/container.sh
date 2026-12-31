@@ -23,8 +23,9 @@ storm = dict(start=dict(x=.25, y=.72), end=dict(x=.75, y=.28), speed=30,
              volume=50, rain=75, thunder=60, wind=35, repeat=False, position=.5, sleep=3)
 request = Request(base + "/api/play", data=json.dumps({"storm": storm}).encode(),
                   headers={"Content-Type": "application/json"})
-stream = json.load(urlopen(request, timeout=5))["id"]
-data = urlopen(f"{base}/stream/{stream}.mp3", timeout=10).read()
-assert data.startswith(b"\xff") and len(data) > 16000
-print(f"Health, UI and {len(data)} bytes of MP3 audio verified")
+for extension, magic in [("mp3", b"\xff"), ("flac", b"fLaC")]:
+    stream = json.load(urlopen(request, timeout=5))["id"]
+    data = urlopen(f"{base}/stream/{stream}.{extension}", timeout=10).read()
+    assert data.startswith(magic) and len(data) > 16000
+    print(f"Health, UI and {len(data)} bytes of {extension.upper()} audio verified")
 PY

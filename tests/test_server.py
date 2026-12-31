@@ -1,5 +1,8 @@
+import io
+
 import numpy as np
 import pytest
+import soundfile as sf
 from fastapi.testclient import TestClient
 
 from raindance import speakers
@@ -83,17 +86,32 @@ def test_outside_filter_fades_and_returns_to_original_mix():
     assert differences[14] > differences[15] > differences[16] > differences[17] == 0
 
 
-def test_stream_and_controls():
+@pytest.mark.parametrize(("extension", "mime"), [("mp3", "audio/mpeg"), ("flac", "audio/flac")])
+def test_stream_and_controls(extension, mime):
     key = client.post("/api/play", json={"storm": settings}).json()["id"]
     path = f"/api/play/{key}"
     assert client.get(path).json()["speed"] == 30
     assert client.put(path, json={**settings, "speed": 0}).status_code == 422
+    url = f"/stream/{key}.{extension}"
+    assert client.head(url).headers["content-type"] == mime
+    assert client.options(url).headers["access-control-allow-origin"] == "*"
+    assert not sessions[key].connected[extension].is_set()
+    assert client.get(f"/stream/{key}.wav").status_code == 404
     assert (
         client.put(path, json={**settings, "speed": 60, "sleep": 0.7}).json()["duration"] == 900
     )
-    stream = client.get(f"/stream/{key}.mp3")
-    assert stream.headers["content-type"] == "audio/mpeg"
-    assert stream.content.startswith(b"\xff") and len(stream.content) > 1024
+    stream = client.get(url, headers={"Range": "bytes=0-"})
+    assert stream.headers["content-type"] == mime
+    assert sessions[key].connected[extension].is_set()
+    assert len(stream.content) > 1024
+    if extension == "mp3":
+        assert stream.content.startswith(b"\xff")
+    else:
+        assert stream.content.startswith(b"fLaC")
+        with sf.SoundFile(io.BytesIO(stream.content)) as audio:
+            assert audio.samplerate == 32000
+            assert audio.channels == 2
+            assert np.std(audio.read(9600)) > 0
     assert client.delete(path).is_success
     assert client.get(path).status_code == 404
 
@@ -161,3 +179,14 @@ def test_thunder_varies_and_carries_on_smaller_speakers():
         spectrum = np.abs(np.fft.rfft(mono))
         assert np.linalg.norm(spectrum[(bins > 150) & (bins < 2500)]) / len(mono) > 0.003
     assert rolls == set(THUNDER)
+
+
+def test_failed_cast_ends_stream(monkeypatch):
+    def reject(device, key, item):
+        raise speakers.CastError("Speaker is muted.")
+
+    monkeypatch.setattr(speakers, "cast", reject)
+    response = client.post("/api/play", json={"storm": settings, "speaker": "office"})
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Speaker is muted."
+    assert list(sessions.values())[-1].stopped

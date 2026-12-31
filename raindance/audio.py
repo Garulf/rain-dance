@@ -1,3 +1,4 @@
+import io
 import math
 from dataclasses import dataclass
 from functools import cache
@@ -246,3 +247,24 @@ def encoder():
     codec.set_bit_rate(128)
     codec.set_quality(3)
     return codec
+
+
+class FlacEncoder:
+    def __init__(self):
+        self.buffer = io.BytesIO()
+        self.writer = sf.SoundFile(self.buffer, "w", RATE, 2, format="FLAC", subtype="PCM_16")
+        self.offset = 0
+
+    def encode(self, pcm):
+        self.writer.buffer_write(pcm, "int16")
+        chunk = self.buffer.getvalue()[self.offset :]
+        # libsndfile seeks back into STREAMINFO on close. Reserve its header space
+        # while draining audio frames so the final frame isn't overwritten.
+        self.offset = 42
+        self.buffer.seek(self.offset)
+        self.buffer.truncate()
+        return chunk
+
+    def flush(self):
+        self.writer.close()
+        return self.buffer.getvalue()[self.offset :]
