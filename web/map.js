@@ -316,6 +316,7 @@ export function initMap(storm, change) {
     cloud.style.top = (start.y + (end.y - start.y) * position) * 100 + "%";
     cloud.style.opacity = Math.min(1, rain / 30);
     if (lastRain !== rain || Math.abs(time - lastTime) > 0.012) {
+      cloud.getContext("2d").clearRect(0, 0, 384, 384);
       cloud.getContext("2d").drawImage(radar(rain, time), 0, 0);
       lastRain = rain;
       lastTime = time;
@@ -383,5 +384,47 @@ export function initMap(storm, change) {
   new ResizeObserver(paintBase).observe(map);
   document.fonts.ready.then(paintBase);
   setZoom(1);
-  return { draw, paintBase };
+  const bolts = document.querySelector("#lightning");
+  function showLightning(strikes) {
+    const { start, end, position, thunder } = storm;
+    const centerX = start.x + (end.x - start.x) * position;
+    const centerY = start.y + (end.y - start.y) * position;
+    const preview = [
+      [-0.088, -0.125],
+      [0.062, 0.103],
+      [0.08, -0.163],
+      [-0.091, 0.054],
+    ];
+    const points =
+      strikes ??
+      preview
+        .slice(0, Math.ceil(thunder / 25))
+        .map(([x, y]) => ({ x: centerX + x, y: centerY + y }));
+    bolts.hidden = !thunder;
+    if (!thunder) {
+      bolts.replaceChildren();
+      return;
+    }
+    const ids = new Set();
+    for (const { x, y, age } of points) {
+      const id =
+        age === undefined ? "preview" + ids.size : "bolt" + x + "_" + y;
+      ids.add(id);
+      let marker = Array.from(bolts.children).find((b) => b.id === id);
+      if (!marker) {
+        marker = document.createElement("span");
+        marker.id = id;
+        marker.className = age === undefined ? "strike" : "strike live";
+        marker.innerHTML =
+          '<svg viewBox="0 0 20 28" aria-hidden="true"><path d="M13 1 1 16h7L6 27l13-16h-8z"/></svg>';
+        if (age !== undefined) marker.style.animationDelay = -age + "s";
+        bolts.append(marker);
+      }
+      marker.style.left = x * 100 + "%";
+      marker.style.top = y * 100 + "%";
+    }
+    for (const child of [...bolts.children])
+      if (!ids.has(child.id)) child.remove();
+  }
+  return { draw, paintBase, showLightning };
 }

@@ -76,3 +76,19 @@ def test_cast(monkeypatch):
         client.delete(f"/api/play/{key}", headers={"sec-fetch-site": "cross-site"}).status_code
         == 403
     )
+
+
+def test_strikes_reach_home_after_a_distance_delay():
+    from raindance.audio import Strike
+
+    storm = Storm(**settings)
+    passage = Passage(storm)
+    now = passage.next_strike
+    passage.lightning(now, storm, 0)
+    (strike,) = passage.strikes
+    assert strike.at == now
+    assert strike.arrival > now + 10
+    assert Strike(10, 0.5, 0.5).arrival == 10
+    assert passage.lightning(strike.arrival - 0.05, storm, 0)[0] == strike
+    passage.lightning(now + 60, storm.model_copy(update={"thunder": 0}), 0)
+    assert not passage.strikes

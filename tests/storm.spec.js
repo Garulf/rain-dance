@@ -84,3 +84,17 @@ test("speaker selection and recovery after a reload", async ({ page }) => {
     "Play storm",
   );
 });
+test("lightning preview, live strike and layer controls", async ({ page }) => {
+  await expect(page.locator(".strike")).toHaveCount(3);
+  await page.locator("#thunder").press("Home");
+  await expect(page.locator(".strike")).toHaveCount(0);
+  await page.locator("#thunder").press("End");
+  await page.locator("#play").click();
+  await expect(page.locator(".strike.live").first()).toBeVisible({
+    timeout: 12000,
+  });
+  await page.locator("#layers").click();
+  await page.getByText("Lightning strikes").click();
+  await expect(page.locator("#lightning")).toBeHidden();
+  await page.locator("#play").click();
+});

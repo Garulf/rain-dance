@@ -1,4 +1,6 @@
 import math
+from dataclasses import dataclass
+from random import Random
 from time import monotonic
 
 import lameenc
@@ -40,12 +42,43 @@ class Storm(BaseModel):
         return math.exp(-((x / 0.21) ** 2 + (y / 0.30) ** 2)), x
 
 
+@dataclass(frozen=True)
+class Strike:
+    at: float
+    x: float
+    y: float
+
+    @property
+    def arrival(self):
+        miles = math.hypot(26 * (self.x - 0.5), 17 * (self.y - 0.5))
+        return self.at + miles * 1609.344 / 343
+
+
 class Passage:
     def __init__(self, storm):
         self.update(storm)
         self.stopped = False
         self.listeners = 0
         self.last_seen = monotonic()
+        self.random = Random()
+        self.next_strike = self.last_seen + 2
+        self.strikes = []
+
+    def lightning(self, now, storm, position):
+        if not storm.thunder:
+            self.strikes.clear()
+            self.next_strike = now + 2
+        if now >= self.next_strike:
+            center_x = storm.start.x + (storm.end.x - storm.start.x) * position
+            center_y = storm.start.y + (storm.end.y - storm.start.y) * position
+            angle = self.random.uniform(0, math.tau)
+            radius = self.random.uniform(0.066, 0.135)
+            x = center_x + radius * math.cos(angle)
+            y = center_y + radius * math.sin(angle) * 1.3
+            self.strikes.append(Strike(now, min(0.98, max(0.02, x)), min(0.97, max(0.03, y))))
+            self.next_strike = now + 5 + self.random.expovariate(storm.thunder / 850)
+            self.strikes = [strike for strike in self.strikes if now - strike.at < 100]
+        return [s for s in self.strikes if now <= s.arrival < now + STEP]
 
     def update(self, storm):
         now = monotonic()
@@ -81,7 +114,6 @@ class Weather:
         self.tail = np.zeros((FRAMES, 2))
         self.rolls = []
         self.time = 0
-        self.next_roll = self.random.uniform(4, 15)
         self.breeze = 0
         self.previous = np.zeros(3)
         self.gain = np.zeros(2)
@@ -103,17 +135,14 @@ class Weather:
         self.tail[:720] = block[FRAMES:]
         return block[:FRAMES]
 
-    def thunder(self, near, strength):
+    def thunder(self, near, arrivals):
         rng = self.random
-        if self.time >= self.next_roll and strength:
+        for _ in arrivals:
             duration = rng.uniform(6, 14)
             for delay in sorted([0, *rng.uniform(0.15, 4, rng.integers(3, 9))]):
                 self.rolls.append(
                     (self.time + delay, duration * rng.uniform(0.24, 1), 1 / (1 + delay))
                 )
-            self.next_roll = (
-                self.time + duration + rng.exponential(18 / (0.18 + strength * near))
-            )
         self.rolls = [r for r in self.rolls if self.time < r[0] + r[1]]
         if not self.rolls:
             return 0
@@ -129,7 +158,7 @@ class Weather:
         noise += rng.standard_normal((FRAMES, 1))
         return (self.rumble(noise) * 1.4 + self.crack(noise) * 0.13 * near) * envelope[:, None]
 
-    def block(self, storm, position, left):
+    def block(self, storm, position, left, arrivals=()):
         rng = self.random
         near, x = storm.location(position)
         rain = storm.rain / 100 * (0.19 + near * 0.81)
@@ -145,7 +174,7 @@ class Weather:
         )
         mix = (bed + impacts * 0.21 + self.drops(rain)) * levels[:, :1]
         mix += self.gust(rng.standard_normal((FRAMES, 2))) * 0.44 * levels[:, 1:2]
-        mix += self.thunder(near, thunder) * levels[:, 2:]
+        mix += self.thunder(near, arrivals) * levels[:, 2:]
         pan = 0.42 * x
         gain = np.array([1 - pan, 1 + pan]) * storm.volume / 100
         gain *= min(1, self.time + STEP, max(0, left - STEP) / 6)

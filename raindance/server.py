@@ -91,6 +91,22 @@ async def status(key: str):
     return storm.model_copy(update={"position": position, "sleep": left if storm.sleep else 0})
 
 
+@app.get("/api/play/{key}/lightning")
+async def lightning(key: str):
+    item = find(key)
+    now = monotonic()
+    if not item.listeners and now - item.last_seen > 30:
+        raise HTTPException(404, "Playback has ended")
+    return {
+        "next": max(0.5, min(12, item.next_strike - now + 0.15)),
+        "strikes": [
+            {"age": now - s.at, "x": s.x, "y": s.y}
+            for s in item.strikes
+            if 0 <= now - s.at < 40
+        ],
+    }
+
+
 @app.delete("/api/play/{key}")
 async def stop(key: str):
     find(key).stopped = True
@@ -107,7 +123,8 @@ async def generate(item):
             storm, position, left = item.state(scheduled)
             if left <= 0:
                 break
-            pcm = await asyncio.to_thread(weather.block, storm, position, left)
+            arrivals = item.lightning(scheduled, storm, position)
+            pcm = await asyncio.to_thread(weather.block, storm, position, left, arrivals)
             chunk = codec.encode(pcm)
             if chunk:
                 yield bytes(chunk)

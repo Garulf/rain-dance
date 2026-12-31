@@ -812,3 +812,62 @@ dialog::backdrop {
     transition: none !important;
   }
 }
+.hide-lightning #lightning {
+  display: none;
+}
+.strike {
+  position: absolute;
+  transform: translate(-50%, -50%) scale(var(--unzoom));
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.strike svg {
+  width: 19px;
+  height: 25px;
+  stroke: #342a1d;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  fill: #fff9c0;
+  filter: drop-shadow(0 1px 3px #1e110bc9) drop-shadow(0 0 5px #ffcd4c);
+}
+.strike.live {
+  animation: fade-strike 40s linear forwards;
+}
+@keyframes fade-strike {
+  0%,
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .strike.live::before {
+    content: "";
+    position: absolute;
+    width: 75px;
+    height: 75px;
+    background: radial-gradient(#fffbd8ab, transparent 70%);
+    opacity: 0;
+    animation: strike-glow 1.5s ease-out;
+    animation-delay: inherit;
+  }
+  @keyframes strike-glow {
+    from {
+      opacity: 1;
+      scale: 0.6;
+    }
+    to {
+      opacity: 0;
+      scale: 1.4;
+    }
+  }
+}
+@media (max-width: 800px) {
+  .strike svg {
+    width: 15px;
+    height: 20px;
+  }
+}

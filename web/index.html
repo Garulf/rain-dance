@@ -29,6 +29,7 @@
         <div id="world">
           <canvas id="terrain"></canvas>
           <canvas id="storm" width="384" height="384"></canvas>
+          <div id="lightning" aria-label="Lightning strikes"></div>
           <div id="route"><span></span><span></span></div>
           <div id="home"><i data-lucide="house"></i><b>Home</b></div>
           <button
@@ -58,6 +59,10 @@
           <i data-lucide="layers"></i>
         </button>
         <div id="layer-options" class="surface" hidden>
+          <label
+            ><input type="checkbox" checked data-layer="lightning" />Lightning
+            strikes</label
+          >
           <label
             ><input type="checkbox" checked data-layer="labels" />Place
             names</label

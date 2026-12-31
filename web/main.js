@@ -217,7 +217,28 @@ function waveform() {
   ctx.fillRect(cursor - 2, 2, 4, h - 4);
 }
 new ResizeObserver(waveform).observe($(".wave"));
+let recentStrikes = [];
+let strikeTimer;
+async function lightning(id) {
+  clearTimeout(strikeTimer);
+  if (key !== id || !playing) return;
+  let delay = 4;
+  try {
+    const data = await api("play/" + id + "/lightning");
+    if (key !== id) return;
+    recentStrikes = data.strikes;
+    map.showLightning(recentStrikes);
+    delay = data.next;
+  } catch (e) {
+    if (e.message === "Playback has ended" && key === id) {
+      pause();
+      return;
+    }
+  }
+  if (key === id) strikeTimer = setTimeout(() => lightning(id), delay * 1000);
+}
 function progress() {
+  if (!playing) map.showLightning(null);
   $("#seek").value = storm.position * 10000;
   $("#current").textContent = stamp(storm.position * duration());
   $("#duration").textContent = stamp(duration());
@@ -293,6 +314,8 @@ function change() {
   render();
   clearTimeout(updateTimer);
   if (playing) {
+    if (!storm.thunder) recentStrikes = [];
+    map.showLightning(recentStrikes);
     const id = key;
     updateTimer = setTimeout(() => {
       updates = updates.then(async () => {
@@ -307,6 +330,8 @@ function change() {
   }
 }
 function pause() {
+  clearTimeout(strikeTimer);
+  recentStrikes = [];
   const old = key;
   key = null;
   playing = false;
@@ -339,6 +364,8 @@ async function play() {
       );
     }
     playing = true;
+    map.showLightning([]);
+    lightning(key);
     change();
   } catch (e) {
     pause();
@@ -428,7 +455,7 @@ dialog.onclick = (e) => {
 $("#help").onclick = () => {
   modal("How to use Rain Dance");
   content.innerHTML =
-    "<p><strong>Choose a path.</strong> Drag Start and End, or focus a point and use the arrow keys. The closer the storm passes to Home, the louder it gets.</p><p><strong>Shape the sound.</strong> Choose a preset or adjust the sliders. Press play and scrub the waveform to preview any part of the storm.</p><p><strong>Listen overnight.</strong> Repeat loops the route. A sleep timer longer than the remaining trip turns repeat on and fades the sound out at the end.</p><p><strong>Cast to speaker.</strong> Choose a Google Home speaker on the server’s network. The server streams directly to the speaker.</p>";
+    "<p><strong>Choose a path.</strong> Drag Start and End, or focus a point and use the arrow keys. The closer the storm passes to Home, the louder it gets.</p><p><strong>Shape the sound.</strong> Choose a preset or adjust the sliders. Press play and scrub the waveform to preview any part of the storm.</p><p><strong>Watch for lightning.</strong> Bolts preview the storm while paused. During playback they mark recent strikes. Thunder arrives later for strikes farther from Home.</p><p><strong>Listen overnight.</strong> Repeat loops the route. A sleep timer longer than the remaining trip turns repeat on and fades the sound out at the end.</p><p><strong>Cast to speaker.</strong> Choose a Google Home speaker on the server’s network. The server streams directly to the speaker.</p>";
 };
 function output(device) {
   const el = document.createElement("button");
@@ -484,6 +511,8 @@ async function restore() {
     Object.assign(storm, state, { sleep: saved.sleep });
     deadline = state.sleep ? time() + state.sleep : 0;
     playing = true;
+    map.showLightning([]);
+    lightning(key);
     anchor = time() - duration() * storm.position;
   } catch {
     localStorage.removeItem("cast");
