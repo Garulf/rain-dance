@@ -1,17 +1,21 @@
 import math
 from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
 from random import Random
 from time import monotonic
 
 import lameenc
 import numpy as np
+import soundfile as sf
 from pydantic import BaseModel, Field
 from scipy.signal import butter, sosfilt
 
 RATE = 32000
 FRAMES = 3200
 STEP = FRAMES / RATE
-T = np.arange(FRAMES) / RATE
+SOUNDS = Path(__file__).parent / "sounds"
+THUNDER = ("crack", "double", "echo", "hollow", "rumble", "deep", "rolling")
 
 
 class Point(BaseModel):
@@ -50,9 +54,12 @@ class Strike:
     y: float
 
     @property
+    def miles(self):
+        return math.hypot(26 * (self.x - 0.5), 17 * (self.y - 0.5))
+
+    @property
     def arrival(self):
-        miles = math.hypot(26 * (self.x - 0.5), 17 * (self.y - 0.5))
-        return self.at + miles * 1609.344 / 343
+        return self.at + self.miles * 1609.344 / 343
 
 
 class Passage:
@@ -132,79 +139,96 @@ class WindowFilter:
         return samples + blend * (room - samples)
 
 
+@cache
+def recording(name):
+    samples, rate = sf.read(SOUNDS / f"{name}.ogg", dtype="float32")
+    if rate != RATE or samples.shape[1:] != (2,):
+        raise ValueError(f"Expected stereo {RATE} Hz recording: {name}")
+    samples.flags.writeable = False
+    return samples
+
+
+class RainLayer:
+    fade = np.linspace(0, np.pi / 2, 2 * RATE, dtype="float32").reshape(-1, FRAMES, 1)
+    fade_in = np.sin(fade)
+    fade_out = np.cos(fade)
+
+    def __init__(self, name, rng):
+        self.blocks = recording(name).reshape(-1, FRAMES, 2)
+        self.rng = rng
+        self.cursor = rng.integers(len(self.blocks) - len(self.fade))
+        self.end = len(self.blocks)
+
+    def block(self):
+        current = self.blocks[self.cursor]
+        i = self.cursor - (self.end - len(self.fade))
+        self.cursor += 1
+        if i < 0:
+            return current
+        # Vary both splice points so individual drops do not repeat on a fixed beat.
+        if i == 0:
+            self.start = self.rng.integers(int(6 / STEP))
+        mixed = current * self.fade_out[i] + self.blocks[self.start + i] * self.fade_in[i]
+        if self.cursor == self.end:
+            self.cursor = self.start + len(self.fade)
+            self.end = len(self.blocks) - self.rng.integers(int(6 / STEP))
+        return mixed
+
+
 class Weather:
     def __init__(self, seed=None):
         self.random = np.random.default_rng(seed)
-        self.shower = Band(380, 6500)
-        self.patter = Band(900, 3800)
+        self.drizzle = RainLayer("drizzle", self.random)
+        self.leaves = RainLayer("leaves", self.random)
         self.window = WindowFilter()
         self.gust = Band(75, 450)
-        self.rumble = Band(32, 155)
-        self.crack = Band(130, 1300)
-        self.tail = np.zeros((FRAMES, 2))
         self.rolls = []
+        self.order = []
+        self.last_roll = None
         self.time = 0
         self.breeze = 0
         self.previous = np.zeros(3)
         self.gain = np.zeros(2)
 
-    def drops(self, density):
-        # Each impact excites a short resonance that can carry across block boundaries.
-        rng = self.random
-        count = rng.poisson(4 + 44 * density)
-        samples = np.arange(720)
-        offsets = rng.integers(0, FRAMES, (count, 1))
-        phases = rng.uniform(650, 3900, (count, 1)) * (2 * np.pi / RATE) * samples
-        tones = np.sin(phases) * np.exp(-samples / rng.uniform(36, 180, (count, 1)))
-        tones *= rng.uniform(0.015, 0.18, (count, 1))
-        block = np.zeros((FRAMES + 720, 2))
-        block[:FRAMES] = self.tail
-        pans = rng.uniform(0, 1, (count, 1))
-        for i, pan in enumerate((pans, 1 - pans)):
-            np.add.at(block[:, i], offsets + samples, tones * (0.25 + pan))
-        self.tail[:720] = block[FRAMES:]
-        return block[:FRAMES]
+    def thunder(self, arrivals):
+        for strike in arrivals:
+            if not self.order:
+                self.order = list(self.random.permutation(THUNDER))
+                if self.order[-1] == self.last_roll:
+                    self.order.reverse()
+            self.last_roll = self.order.pop()
+            roll = recording(self.last_roll)
+            if self.random.random() < 0.5:
+                roll = roll[:, ::-1]
+            gain = self.random.uniform(0.94, 1.12) / (1 + 0.16 * strike.miles)
+            self.rolls.append((roll, gain))
 
-    def thunder(self, near, arrivals):
-        rng = self.random
-        for _ in arrivals:
-            duration = rng.uniform(6, 14)
-            for delay in sorted([0, *rng.uniform(0.15, 4, rng.integers(3, 9))]):
-                self.rolls.append(
-                    (self.time + delay, duration * rng.uniform(0.24, 1), 1 / (1 + delay))
-                )
-        self.rolls = [r for r in self.rolls if self.time < r[0] + r[1]]
-        if not self.rolls:
-            return 0
-        envelope = np.zeros(FRAMES)
-        for start, length, power in self.rolls:
-            age = np.maximum(0, self.time + T - start)
-            envelope += (
-                power
-                * (1 - np.exp(-age * (5 + near * 25)))
-                * np.maximum(0, 1 - age / length) ** 3
-            )
-        noise = rng.standard_normal((FRAMES, 2))
-        noise += rng.standard_normal((FRAMES, 1))
-        return (self.rumble(noise) * 1.4 + self.crack(noise) * 0.13 * near) * envelope[:, None]
+        output = np.zeros((FRAMES, 2))
+        active = []
+        for roll, gain in self.rolls:
+            part = roll[:FRAMES]
+            output[: len(part)] += part * gain
+            if len(roll) > FRAMES:
+                active.append((roll[FRAMES:], gain))
+        self.rolls = active
+        return output
 
     def block(self, storm, position, left, arrivals=()):
         rng = self.random
         near, x = storm.location(position)
         rain = storm.rain / 100 * (0.19 + near * 0.81)
         wind = storm.wind / 100 * (0.42 + near * 0.58)
-        thunder = storm.thunder / 100 * (0.38 + near * 0.62)
+        thunder = storm.thunder / 100
         self.breeze = self.breeze * 0.976 + rng.normal(0, 0.055)
         target = np.array([rain, wind * np.clip(1 + self.breeze, 0.25, 1.7), thunder])
         levels = np.linspace(self.previous, target, FRAMES)
         self.previous = target
-        bed = self.shower(rng.standard_normal((FRAMES, 2))) * 0.10
-        impacts = self.patter(
-            rng.standard_normal((FRAMES, 2)) * (rng.random((FRAMES, 2)) < 0.05)
-        )
-        mix = (bed + impacts * 0.21 + self.drops(rain)) * levels[:, :1]
-        mix += self.gust(rng.standard_normal((FRAMES, 2))) * 0.44 * levels[:, 1:2]
-        mix += self.thunder(near, arrivals) * levels[:, 2:]
+        intensity = levels[:, :1]
+        mix = self.drizzle.block() * (0.78 - 0.34 * intensity)
+        mix += self.leaves.block() * (0.27 + 0.41 * intensity)
+        mix *= intensity
+        mix += self.gust(rng.standard_normal((FRAMES, 2))) * 0.28 * levels[:, 1:2]
+        mix += self.thunder(arrivals) * levels[:, 2:] * 1.55
         mix = self.window(mix, storm.outside)
         pan = 0.42 * x
         gain = np.array([1 - pan, 1 + pan]) * storm.volume / 100
