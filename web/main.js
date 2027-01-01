@@ -479,6 +479,7 @@ function output(device) {
     speaker = device;
     render();
     if (resume) await play();
+    else if (device) message("Press Play to start on " + device.name + ".");
   };
   content.append(el);
 }

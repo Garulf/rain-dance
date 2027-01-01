@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import speakers
-from .audio import STEP, Passage, Storm, Weather, encoder
+from .audio import STEP, FlacEncoder, Passage, Storm, Weather, encoder
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 sessions: dict[str, Passage] = {}
@@ -61,10 +61,14 @@ async def play(data: Play):
         raise HTTPException(429, "Too many active streams")
     key = secrets.token_urlsafe(24)
     passage = sessions[key] = Passage(data.storm)
-    passage.connected = Event()
+    passage.connected = {"mp3": Event(), "flac": Event()}
     if data.speaker:
         try:
             await asyncio.to_thread(speakers.cast, data.speaker, key, passage)
+        except speakers.CastError as error:
+            passage.stopped = True
+            logging.getLogger(__name__).warning("Cast playback: %s", error)
+            raise HTTPException(502, str(error)) from error
         except Exception as error:
             passage.stopped = True
             logging.getLogger(__name__).warning(
@@ -113,11 +117,11 @@ async def stop(key: str):
     return {"stopped": True}
 
 
-async def generate(item):
+async def generate(item, extension):
     item.listeners += 1
-    item.connected.set()
     try:
-        weather, codec = Weather(), encoder()
+        weather = await asyncio.to_thread(Weather)
+        codec = FlacEncoder() if extension == "flac" else encoder()
         scheduled = monotonic()
         while not item.stopped:
             storm, position, left = item.state(scheduled)
@@ -127,28 +131,39 @@ async def generate(item):
             pcm = await asyncio.to_thread(weather.block, storm, position, left, arrivals)
             chunk = codec.encode(pcm)
             if chunk:
+                item.connected[extension].set()
                 yield bytes(chunk)
             scheduled = max(scheduled + STEP, monotonic())
-            await asyncio.sleep(max(0, scheduled - monotonic() - 1))
+            lead = 2.5 if extension == "flac" else 1
+            await asyncio.sleep(max(0, scheduled - monotonic() - lead))
         yield bytes(codec.flush())
     finally:
         item.listeners -= 1
         item.last_seen = monotonic()
 
 
-@app.api_route("/stream/{key}.mp3", methods=["GET", "HEAD"])
-async def stream(key: str, request: Request):
+@app.api_route("/stream/{key}.{extension}", methods=["GET", "HEAD", "OPTIONS"])
+async def stream(key: str, extension: str, request: Request):
+    types = {"mp3": "audio/mpeg", "flac": "audio/flac"}
+    if extension not in types:
+        raise HTTPException(404)
     item = find(key)
+    headers = {
+        "Cache-Control": "no-store",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+        "Access-Control-Allow-Headers": "Range, Content-Type, Accept-Encoding",
+        "Accept-Ranges": "none",
+        "X-Accel-Buffering": "no",
+    }
+    if request.method == "OPTIONS":
+        return Response(status_code=204, headers=headers)
+    if request.method == "HEAD":
+        return StreamingResponse(iter(()), media_type=types[extension], headers=headers)
     if item.listeners >= 3:
         raise HTTPException(429)
     return StreamingResponse(
-        iter(()) if request.method == "HEAD" else generate(item),
-        media_type="audio/mpeg",
-        headers={
-            "Cache-Control": "no-store",
-            "Access-Control-Allow-Origin": "*",
-            "X-Accel-Buffering": "no",
-        },
+        generate(item, extension), media_type=types[extension], headers=headers
     )
 
 
